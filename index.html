@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Análise da Mega Sena | Marcos Loterias</title>
+<style>
+:root{--bg:#01120a;--g:#2dff8f;--l:#c8ff5a;--c:#35f0d0;--t:#e4fff0;--m:#7fbf9c}
+*{box-sizing:border-box;margin:0}
+body{background:radial-gradient(circle at 50% 0,#06402a,var(--bg) 60%) fixed,var(--bg);color:var(--t);font:15px "Trebuchet MS",system-ui,sans-serif;padding:14px;max-width:1100px;margin:auto}
+body::before{content:"";position:fixed;inset:-40px 0 0;pointer-events:none;background:repeating-linear-gradient(0deg,#2dff8f12 0 1px,transparent 1px 40px),repeating-linear-gradient(90deg,#2dff8f12 0 1px,transparent 1px 40px);animation:g 3s linear infinite}
+@keyframes g{to{transform:translateY(40px)}}
+header,section{position:relative;margin-bottom:14px}
+header{text-align:center}
+h1{font-size:clamp(24px,6vw,46px);color:var(--g);text-shadow:0 0 12px var(--g),0 0 34px #0f8}
+h2{font-size:18px;color:var(--l);margin-bottom:10px}
+a{color:var(--c)}
+button,input{font:inherit;border-radius:8px;border:1px solid var(--g);padding:10px 14px;background:#02180e;color:var(--t)}
+button{cursor:pointer;background:var(--g);color:#012;font-weight:bold;box-shadow:0 0 18px #2dff8f88}
+button:disabled{opacity:.5}
+section{border:1px solid #2dff8f66;border-radius:12px;padding:14px;background:#03261877;box-shadow:inset 0 0 30px #2dff8f1c}
+canvas{width:100%;display:block}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px}
+.two section{margin:0}.two{margin-bottom:14px}
+table{width:100%;border-collapse:collapse}
+td,th{padding:5px;text-align:center;border-bottom:1px solid #2dff8f22}
+.b{display:inline-block;width:32px;height:32px;line-height:32px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#eaffef,var(--g) 45%,#056b38);color:#012;font-weight:bold}
+.f .b{background:radial-gradient(circle at 35% 30%,#eee,#7a9c8b 45%,#2b4a3b)}
+.sc{overflow:auto;max-height:420px}
+#mapa td,#mapa th{padding:1px;min-width:26px;height:22px;font-size:11px;cursor:pointer}
+#mapa td.on{background:var(--g);color:#012;box-shadow:0 0 6px var(--g)}
+#mapa tr.sel{outline:2px solid var(--l)}
+#st{color:var(--m);margin:8px 0;min-height:1.3em}
+</style>
+</head>
+<body>
+<header>
+<h1>Análise da Mega Sena</h1>
+<p>Marcos Loterias &nbsp; <a href="https://wa.me/5533999432301" target="_blank" rel="noopener">Contato (33) 99943-2301</a></p>
+<p style="margin-top:6px;font-size:18px;color:var(--l);font-weight:bold">Valor do aplicativo: R$ 25,00</p>
+<p id="st" role="status"></p>
+<button id="up">Atualizar concursos</button>
+</header>
+<section><h2>Holograma das 60 dezenas</h2><canvas id="holo" height="380"></canvas></section>
+<div class="two">
+<section><h2>10 dezenas mais fortes</h2><table id="fortes"></table></section>
+<section class="f"><h2>10 dezenas mais fracas</h2><table id="fracas"></table></section>
+</div>
+<section><h2>Frequência das dezenas de 1 a 60</h2><div class="sc"><canvas id="barras" height="240" style="min-width:760px"></canvas></div></section>
+<section><h2 id="dt"></h2><canvas id="linha" height="170"></canvas><p id="info"></p></section>
+<section><h2>Comportamento nos 20 concursos (toque numa dezena)</h2><div class="sc"><table id="mapa"></table></div></section>
+<section><h2>Últimos 20 concursos</h2><div class="sc"><table id="lista"></table></div>
+<p style="margin:12px 0 6px">Sem internet? Digite um resultado:</p>
+<input id="mc" type="number" placeholder="Concurso"> <input id="md" placeholder="6 dezenas: 5 9 16 40 41 59"> <button id="add">Adicionar</button>
+</section>
+<p style="position:relative;color:var(--m);text-align:center">Estatística do passado. Cada sorteio é independente e não há garantia de acerto. Jogue com responsabilidade (+18).</p>
+<script>
+const $=id=>document.getElementById(id), p2=n=>String(n).padStart(2,'0');
+// Concursos 3078 a 3097, usados até a primeira atualização
+const BASE="5 7 12 29 34 36|5 9 16 40 41 59|13 17 28 29 39 58|10 17 42 43 57 59|4 16 23 24 38 44|22 25 29 37 46 54|6 14 22 30 31 37|10 27 29 37 39 59|3 20 35 38 43 46|6 10 23 25 48 50|10 21 24 28 34 44|17 18 27 36 58 59|10 14 27 28 47 57|4 19 22 23 28 37|3 29 30 39 44 51|9 11 20 32 40 49|1 9 17 22 28 53|33 36 44 46 47 60|28 30 36 44 53 59|8 12 33 37 39 60".split('|').map((s,i)=>({n:3078+i,d:s.split(' ').map(Number)}));
+let dados=BASE, stats=[], sel=10;
+try{const s=JSON.parse(localStorage.getItem('mega'));if(s&&s.at(-1).n>=BASE.at(-1).n)dados=s}catch(e){}
+
+function calc(){
+  stats=Array.from({length:60},(_,i)=>{
+    const n=i+1, hist=dados.map(c=>c.d.includes(n)?1:0), u=hist.lastIndexOf(1);
+    return {n,hist,f:hist.reduce((a,b)=>a+b,0),atraso:u<0?dados.length:dados.length-1-u};
+  });
+}
+function render(){
+  calc();
+  const forte=[...stats].sort((a,b)=>b.f-a.f||a.atraso-b.atraso||a.n-b.n);
+  const tab=l=>'<tr><th>Dezena</th><th>Saiu</th><th>Atraso</th></tr>'+l.map(s=>`<tr><td><span class="b">${p2(s.n)}</span></td><td>${s.f}x</td><td>${s.atraso}</td></tr>`).join('');
+  $('fortes').innerHTML=tab(forte.slice(0,10));
+  $('fracas').innerHTML=tab(forte.slice(-10).reverse());
+  $('mapa').innerHTML='<tr><th>Dez.</th>'+dados.map(c=>`<th>${c.n}</th>`).join('')+'</tr>'+stats.map(s=>`<tr data-n="${s.n}" class="${s.n==sel?'sel':''}"><th>${p2(s.n)}</th>`+s.hist.map(h=>h?`<td class="on">${p2(s.n)}</td>`:'<td></td>').join('')+'</tr>').join('');
+  $('lista').innerHTML=[...dados].reverse().map(c=>`<tr><th>${c.n}</th>${c.d.map(n=>`<td>${p2(n)}</td>`).join('')}</tr>`).join('');
+  barras();linha();
+}
+function ctx(id){
+  const c=$(id),r=devicePixelRatio||1,w=c.clientWidth,h=+(c.dataset.h||(c.dataset.h=c.getAttribute('height')));
+  if(c.width!=w*r){c.width=w*r;c.height=h*r;c.style.height=h+'px'}
+  const x=c.getContext('2d');x.setTransform(r,0,0,r,0,0);x.clearRect(0,0,w,h);return[x,w,h];
+}
+function barras(){
+  const[x,w,h]=ctx('barras'),m=Math.max(...stats.map(s=>s.f),1),p=w/60;
+  x.textAlign='center';x.font='9px sans-serif';
+  stats.forEach((s,i)=>{const a=s.f/m*(h-45);x.fillStyle=s.n==sel?'#c8ff5a':'#2dff8f';x.fillRect(i*p+2,h-20-a,p-4,a);x.fillStyle='#e4fff0';x.fillText(s.f,i*p+p/2,h-25-a);x.fillText(p2(s.n),i*p+p/2,h-6)});
+  const y=h-20-2/m*(h-45);x.strokeStyle='#fff8';x.setLineDash([4,4]);x.beginPath();x.moveTo(0,y);x.lineTo(w,y);x.stroke();x.setLineDash([]);
+}
+function linha(){
+  const s=stats[sel-1],[x,w,h]=ctx('linha');let t=0;
+  const v=s.hist.map(a=>t+=a),m=Math.max(t,2),X=i=>20+i*(w-40)/Math.max(v.length-1,1),Y=a=>h-20-a/m*(h-40);
+  x.strokeStyle='#35f0d0';x.lineWidth=3;x.shadowColor='#35f0d0';x.shadowBlur=12;x.beginPath();v.forEach((a,i)=>i?x.lineTo(X(i),Y(a)):x.moveTo(X(i),Y(a)));x.stroke();
+  s.hist.forEach((a,i)=>{x.fillStyle=a?'#c8ff5a':'#2b6b4b';x.beginPath();x.arc(X(i),Y(v[i]),a?6:3,0,7);x.fill()});
+  $('dt').textContent=`Dezena ${p2(sel)}: acumulado concurso a concurso`;
+  $('info').textContent=`Saiu ${s.f} vez(es) em ${dados.length} concursos (média esperada: 2). Atraso atual: ${s.atraso}.`;
+}
+// Holograma: anel 3D das 60 dezenas girando, altura = frequência
+const parado=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function holo(ms){
+  const[x,w,h]=ctx('holo'),t=parado?0:ms/1000,cx=w/2,cy=h*.68,R=Math.min(w*.43,330);
+  x.globalCompositeOperation='lighter';
+  for(let k=1;k<=5;k++){x.strokeStyle='#2dff8f44';x.beginPath();x.ellipse(cx,cy,R*k/5,R*k/5*.34,0,0,7);x.stroke()}
+  const a=t*1.4;x.fillStyle='#2dff8f22';x.beginPath();x.moveTo(cx,cy);x.ellipse(cx,cy,R,R*.34,0,a,a+.7);x.fill();
+  stats.map((s,i)=>{const g=i/60*6.283+t*.25;return{s,x:cx+Math.cos(g)*R,y:cy+Math.sin(g)*R*.34,z:Math.sin(g)}}).sort((a,b)=>a.z-b.z).forEach(o=>{
+    const al=8+o.s.f*30*(1+.05*Math.sin(t*3+o.s.n)),op=.45+(o.z+1)*.27;
+    const gr=x.createLinearGradient(0,o.y,0,o.y-al);gr.addColorStop(0,'rgba(45,255,143,.1)');gr.addColorStop(1,o.s.n==sel?`rgba(230,255,90,${op})`:`rgba(45,255,143,${op})`);
+    x.fillStyle=gr;x.fillRect(o.x-3,o.y-al,6,al);
+    x.fillStyle=`rgba(228,255,240,${op})`;x.textAlign='center';x.font=(10+(o.z+1)*2)+'px sans-serif';x.fillText(p2(o.s.n),o.x,o.y-al-5);
+  });
+  // onda central
+  for(let j=0;j<6;j++){x.strokeStyle='#35f0d055';x.beginPath();for(let i=-60;i<=60;i++){const px=cx+i/60*R*.6,py=cy-60-Math.sin(i/9+t*2+j*.5)*28*Math.cos(i/40);i>-60?x.lineTo(px,py+j*5):x.moveTo(px,py+j*5)}x.stroke()}
+  x.globalCompositeOperation='source-over';
+  requestAnimationFrame(holo);
+}
+// Atualização: tenta a Caixa e depois duas fontes alternativas
+const FONTES=[
+ ['Caixa','https://servicebus2.caixa.gov.br/portaldeloterias/api/megasena',''],
+ ['loteriascaixa-api','https://loteriascaixa-api.herokuapp.com/api/megasena','/latest'],
+ ['api.guidi','https://api.guidi.dev.br/loteria/megasena','/ultimo']];
+async function busca(url){
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),8000);
+  try{const r=await fetch(url,{cache:'no-store',signal:c.signal});if(!r.ok)throw 0;
+    const j=await r.json(),n=+(j.numero||j.concurso),d=(j.listaDezenas||j.dezenas).map(Number).sort((a,b)=>a-b);
+    if(!n||d.length!=6)throw 0;return{n,d}}finally{clearTimeout(t)}
+}
+const salvar=()=>{try{localStorage.setItem('mega',JSON.stringify(dados))}catch(e){}};
+async function atualizar(){
+  $('up').disabled=true;$('st').textContent='Buscando concursos…';
+  for(const[nome,url,fim]of FONTES){
+    try{
+      const ult=await busca(url+fim);
+      if(ult.n<dados.at(-1).n)continue;
+      const tem=new Map(dados.map(c=>[c.n,c]));tem.set(ult.n,ult);
+      const nums=Array.from({length:20},(_,i)=>ult.n-19+i);
+      dados=await Promise.all(nums.map(n=>tem.get(n)||busca(url+'/'+n)));
+      salvar();render();
+      $('st').textContent=`Atualizado até o concurso ${ult.n} (fonte: ${nome}), ${new Date().toLocaleTimeString('pt-BR')}.`;
+      $('up').disabled=false;return;
+    }catch(e){}
+  }
+  $('st').textContent=`Não consegui atualizar agora. Mostrando até o concurso ${dados.at(-1).n}. Confira a internet ou digite o resultado abaixo.`;
+  $('up').disabled=false;
+}
+$('up').onclick=atualizar;
+$('add').onclick=()=>{
+  const n=+$('mc').value,d=[...new Set(($('md').value.match(/\d+/g)||[]).map(Number))].filter(v=>v>0&&v<61).sort((a,b)=>a-b);
+  if(!n||d.length!=6)return alert('Informe o concurso e 6 dezenas diferentes de 1 a 60.');
+  dados=[...dados.filter(c=>c.n!=n),{n,d}].sort((a,b)=>a.n-b.n).slice(-20);
+  salvar();render();$('mc').value=$('md').value='';
+};
+$('mapa').onclick=e=>{const r=e.target.closest('tr[data-n]');if(!r)return;sel=+r.dataset.n;document.querySelector('#mapa .sel')?.classList.remove('sel');r.classList.add('sel');barras();linha()};
+$('barras').onclick=e=>{sel=Math.min(60,Math.floor(e.offsetX/$('barras').clientWidth*60)+1);render()};
+onresize=()=>{barras();linha()};
+$('st').textContent=`Dados até o concurso ${dados.at(-1).n}.`;
+render();requestAnimationFrame(holo);atualizar();
+</script>
+</body>
+</html>
